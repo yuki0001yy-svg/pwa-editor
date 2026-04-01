@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI井戸端会議 まとめエディタ</title>
+<style>
+/* === リセット・基本設定 === */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: #f5f5f5;
+  color: #333;
+  line-height: 1.6;
+  padding: 16px;
+}
+
+/* === AI別カラー定数 === */
+:root {
+  --color-gemini: #4285F4;
+  --color-chatgpt: #10A37F;
+  --color-claude: #D97757;
+}
+
+/* === ヘッダー === */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+header h1 {
+  font-size: 1.3rem;
+  color: #444;
+}
+
+.btn-reset {
+  background: #e74c3c;
+  color: #fff;
+  border: none;
+  padding: 8px 20px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.btn-reset:hover {
+  background: #c0392b;
+}
+
+/* === セクションタイトル === */
+.section-title {
+  font-size: 1.1rem;
+  color: #555;
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #ddd;
+}
+
+/* === グリッドレイアウト === */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+/* === カード === */
+.card {
+  border-radius: 8px;
+  padding: 14px;
+  background: #fff;
+  border: 2px solid #ddd;
+}
+
+.card.output {
+  background: #fafafa;
+  border-style: dashed;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.card-label {
+  font-weight: bold;
+  font-size: 0.95rem;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.char-count {
+  font-size: 0.8rem;
+  color: #888;
+}
+
+/* === AI別ボーダー色 === */
+.card.gemini { border-color: var(--color-gemini); }
+.card.chatgpt { border-color: var(--color-chatgpt); }
+.card.claude { border-color: var(--color-claude); }
+
+.card.gemini .card-label { color: var(--color-gemini); }
+.card.chatgpt .card-label { color: var(--color-chatgpt); }
+.card.claude .card-label { color: var(--color-claude); }
+
+/* === テキストエリア === */
+textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 10px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+textarea:focus {
+  outline: none;
+  border-color: #888;
+}
+
+textarea[readonly] {
+  background: #f9f9f9;
+  color: #444;
+  cursor: default;
+}
+
+/* === ボタン共通 === */
+.btn {
+  border: none;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.btn-clear {
+  background: #eee;
+  color: #666;
+}
+
+.btn-clear:hover {
+  background: #ddd;
+}
+
+.btn-copy {
+  background: #555;
+  color: #fff;
+}
+
+.btn-copy:hover {
+  background: #333;
+}
+
+/* === トースト通知 === */
+#toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  background: #333;
+  color: #fff;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  z-index: 9999;
+  max-width: 400px;
+}
+
+#toast.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* === 俺用まとめセクション === */
+.card.oreyo {
+  background: #fffde7;
+  border-style: dotted;
+}
+
+.card.oreyo textarea {
+  min-height: 100px;
+  background: #fffde7;
+}
+
+/* === フェーズ選択 === */
+.phase-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.btn-phase {
+  border: 2px solid #888;
+  background: #fff;
+  color: #555;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.btn-phase:hover {
+  background: #f0f0f0;
+}
+
+.btn-phase.active {
+  background: #555;
+  color: #fff;
+  border-color: #555;
+}
+
+/* === ユーザー意見エリア === */
+.user-opinion-section {
+  margin-bottom: 28px;
+}
+
+.user-opinion-section textarea {
+  min-height: 80px;
+}
+
+/* === 状況整理即コピー === */
+.btn-situation {
+  background: #8e44ad;
+  color: #fff;
+  border: none;
+  padding: 8px 20px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  font-weight: bold;
+  margin-bottom: 20px;
+}
+
+.btn-situation:hover {
+  background: #6c3483;
+}
+
+/* === レスポンシブ === */
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  header h1 {
+    font-size: 1.1rem;
+  }
+
+  body {
+    padding: 10px;
+  }
+
+  .phase-selector {
+    justify-content: center;
+  }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AI井戸端会議 まとめエディタ</h1>
+  <button class="btn-reset" id="btnAllReset">オールリセット</button>
+</header>
+
+<!-- 入力エリア -->
+<h2 class="section-title">入力（各AIの回答を貼り付け）</h2>
+<div class="grid">
+  <div class="card gemini">
+    <div class="card-header">
+      <span class="card-label">Gemini</span>
+      <div class="card-actions">
+        <span class="char-count" id="countGemini">0文字</span>
+        <button class="btn btn-clear" data-target="inputGemini">クリア</button>
+      </div>
+    </div>
+    <textarea id="inputGemini" placeholder="Geminiの回答を貼り付け..."></textarea>
+  </div>
+
+  <div class="card chatgpt">
+    <div class="card-header">
+      <span class="card-label">ChatGPT</span>
+      <div class="card-actions">
+        <span class="char-count" id="countChatGPT">0文字</span>
+        <button class="btn btn-clear" data-target="inputChatGPT">クリア</button>
+      </div>
+    </div>
+    <textarea id="inputChatGPT" placeholder="ChatGPTの回答を貼り付け..."></textarea>
+  </div>
+
+  <div class="card claude">
+    <div class="card-header">
+      <span class="card-label">Claude</span>
+      <div class="card-actions">
+        <span class="char-count" id="countClaude">0文字</span>
+        <button class="btn btn-clear" data-target="inputClaude">クリア</button>
+      </div>
+    </div>
+    <textarea id="inputClaude" placeholder="Claudeの回答を貼り付け..."></textarea>
+  </div>
+</div>
+
+<!-- 俺用まとめ -->
+<h2 class="section-title">俺用まとめ（各AIの【俺用カプセル】）</h2>
+<div class="grid">
+  <div class="card oreyo gemini">
+    <div class="card-header">
+      <span class="card-label">Gemini</span>
+      <div class="card-actions">
+        <button class="btn btn-copy" data-target="oreyoGemini">コピー</button>
+      </div>
+    </div>
+    <textarea id="oreyoGemini" readonly placeholder="（自動抽出）"></textarea>
+  </div>
+
+  <div class="card oreyo chatgpt">
+    <div class="card-header">
+      <span class="card-label">ChatGPT</span>
+      <div class="card-actions">
+        <button class="btn btn-copy" data-target="oreyoChatGPT">コピー</button>
+      </div>
+    </div>
+    <textarea id="oreyoChatGPT" readonly placeholder="（自動抽出）"></textarea>
+  </div>
+
+  <div class="card oreyo claude">
+    <div class="card-header">
+      <span class="card-label">Claude</span>
+      <div class="card-actions">
+        <button class="btn btn-copy" data-target="oreyoClaude">コピー</button>
+      </div>
+    </div>
+    <textarea id="oreyoClaude" readonly placeholder="（自動抽出）"></textarea>
+  </div>
+</div>
+
+<!-- フェーズ選択 -->
+<h2 class="section-title">フェーズ選択</h2>
+<div class="phase-selector" id="phaseSelector">
+  <button class="btn-phase active" data-phase="brushup">ブラッシュアップ</button>
+  <button class="btn-phase" data-phase="scoring">採点</button>
+  <button class="btn-phase" data-phase="dispute">争点解消</button>
+  <button class="btn-phase" data-phase="final">最終統合</button>
+  <button class="btn-phase" data-phase="situation">状況整理</button>
+</div>
+
+<!-- ユーザー意見 -->
+<div class="user-opinion-section">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-label">ユーザー意見</span>
+      <div class="card-actions">
+        <span class="char-count" id="countUserOpinion">0文字</span>
+        <button class="btn btn-clear" data-target="userOpinion">クリア</button>
+      </div>
+    </div>
+    <textarea id="userOpinion" placeholder="ユーザーの意見を入力（空欄でもOK）"></textarea>
+  </div>
+</div>
+
+<!-- 状況整理テンプレ即コピー -->
+<button class="btn-situation" id="btnSituationCopy">【状況整理】テンプレをコピー</button>
+
+<!-- 出力エリア -->
+<h2 class="section-title">出力（宛先別の転送テキスト）</h2>
+<div class="grid">
+  <div class="card output gemini">
+    <div class="card-header">
+      <span class="card-label">To Gemini</span>
+      <div class="card-actions">
+        <button class="btn btn-copy" data-target="outputGemini">コピー</button>
+      </div>
+    </div>
+    <textarea id="outputGemini" readonly placeholder="（自動生成）"></textarea>
+  </div>
+
+  <div class="card output chatgpt">
+    <div class="card-header">
+      <span class="card-label">To ChatGPT</span>
+      <div class="card-actions">
+        <button class="btn btn-copy" data-target="outputChatGPT">コピー</button>
+      </div>
+    </div>
+    <textarea id="outputChatGPT" readonly placeholder="（自動生成）"></textarea>
+  </div>
+
+  <div class="card output claude">
+    <div class="card-header">
+      <span class="card-label">To Claude</span>
+      <div class="card-actions">
+        <button class="btn btn-copy" data-target="outputClaude">コピー</button>
+      </div>
+    </div>
+    <textarea id="outputClaude" readonly placeholder="（自動生成）"></textarea>
+  </div>
+</div>
+
+<!-- トースト通知 -->
+<div id="toast"></div>
+
+<script src="pwa_config.js"></script>
+<script>
+/* === 定数定義 === */
+const AI_NAMES = ['Gemini', 'ChatGPT', 'Claude'];
+const CAPSULE_MARKER = '【転送用カプセル】';
+const BRACKET_OPEN = '【';
+const STEP_KEYWORD = '・STEP';
+
+/* === 既知カプセル名一覧 === */
+const KNOWN_CAPSULES = [
+  '【転送用カプセル】',
+  '【採点・代替案カプセル】',
+  '【俺用カプセル】'
+];
+
+/* === フェーズ定義 === */
+const PHASES = {
+  brushup:   { label: 'ブラッシュアップ', capsuleType: 'transfer' },
+  scoring:   { label: '採点',             capsuleType: 'transfer' },
+  dispute:   { label: '争点解消',         capsuleType: 'scoring'  },
+  final:     { label: '最終統合',         capsuleType: 'transfer' },
+  situation: { label: '状況整理',         capsuleType: null       }
+};
+
+/* === フェーズ別定型文テンプレート === */
+const PHASE_TEMPLATES = {
+  brushup:   '【ブラッシュアップ】\n\n他AIの転送用カプセルを共有します。\n比較して自案を更新し、更新後の【転送用カプセル】を出してください。',
+  scoring:   '【採点】\n\n全AIの最新【転送用カプセル】を共有します。\n評価基準に従い100点満点で採点し、【採点・代替案カプセル】を出してください。\n95点未満には必ず「プレフィックス付き争点ID」と「宛先AI名」を付けた改善案を提示すること。\n（例：【GPT-P1｜宛先:Gemini】改善案の内容）\n95点以上のAIには争点IDを付けず、一言コメントのみとすること。',
+  dispute:   '【争点解消】\n\n他AIからの【採点・代替案カプセル】、または最新の【転送用カプセル】を共有します。\nあなたは、宛先が自分になっている争点IDにのみ回答してください。\n（例：【GEM-P1｜宛先:Claude】→ Claudeだけが回答する）\n\n■ 回答ルール\n・各争点IDに「採用／条件付き採用／不採用」＋理由1行で回答すること\n・回答は争点IDごとにセクション分離すること\n　（形式：## 【争点ID｜宛先:○○】への回答）\n・争点の有無や採用結果に関わらず、必ず最新の【転送用カプセル】を出すこと\n・他AI宛の争点には一切回答しないこと\n・自分宛の争点がゼロの場合は「今回、自分宛の争点はありません」と明記すること\n・このフェーズで未解決ゼロ宣言・最終統合宣言をしてはいけない\n\n■ 複数ラウンドルール\n・争点解消は複数ラウンド行われることがある\n・指摘元AIが回答に反論した場合は、それに再回答すること\n・反応できる範囲：\n　- 指摘先AI → 自分宛の争点IDへの回答\n　- 指摘元AI → 自分が発行した争点IDへの回答への反論・承認\n　- 無関係のAI → 一切反応しない\n・争点解消中に新規の争点IDを発行してはいけない\n・既存の争点IDを継続使用すること',
+  final:     '【最終統合】\n\n終了条件が満たされました。\n以下の情報をもとに最終結論を作成してください。\n\n・各AIの最終【転送用カプセル】\n・合意済み争点\n・未合意争点（代替案として併記）\n\n出力構成：\n1. 最終結論\n2. 実行手順\n3. 運用テンプレ一覧\n4. 限界と対策',
+  situation: '【状況整理】\n\n現在の議論の全体像をまとめてください。'
+};
+
+/* === フェーズ状態管理 === */
+var currentPhase = 'brushup';
+
+/* === DOM要素の取得 === */
+const inputs = {
+  Gemini: document.getElementById('inputGemini'),
+  ChatGPT: document.getElementById('inputChatGPT'),
+  Claude: document.getElementById('inputClaude')
+};
+
+const outputs = {
+  Gemini: document.getElementById('outputGemini'),
+  ChatGPT: document.getElementById('outputChatGPT'),
+  Claude: document.getElementById('outputClaude')
+};
+
+const counts = {
+  Gemini: document.getElementById('countGemini'),
+  ChatGPT: document.getElementById('countChatGPT'),
+  Claude: document.getElementById('countClaude')
+};
+
+/* === 俺用まとめ表示エリア === */
+const oreyos = {
+  Gemini:  document.getElementById('oreyoGemini'),
+  ChatGPT: document.getElementById('oreyoChatGPT'),
+  Claude:  document.getElementById('oreyoClaude')
+};
+
+/* === ユーザー意見 === */
+const userOpinion = document.getElementById('userOpinion');
+const countUserOpinion = document.getElementById('countUserOpinion');
+
+const toast = document.getElementById('toast');
+let toastTimer = null;
+
+/* === 抽出ロジック === */
+
+/* 正規表現特殊文字をエスケープする */
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/* 全種別カプセルを抽出する */
+function extractAllCapsules(text) {
+  var result = { transfer: '', scoring: '', oreyo: '' };
+
+  if (!text || text.trim() === '') {
+    return result;
+  }
+
+  /* カプセルマーカーと結果キーの対応表 */
+  var capsuleMap = {
+    '【転送用カプセル】':       'transfer',
+    '【採点・代替案カプセル】': 'scoring',
+    '【俺用カプセル】':         'oreyo'
+  };
+
+  /* 全既知カプセルの出現位置を収集（行頭マッチのみ） */
+  var positions = [];
+  for (var marker in capsuleMap) {
+    var regex = new RegExp('^' + escapeRegExp(marker), 'gm');
+    var match;
+    while ((match = regex.exec(text)) !== null) {
+      positions.push({ pos: match.index, marker: marker, key: capsuleMap[marker], len: marker.length });
+    }
+  }
+
+  if (positions.length === 0) {
+    /* カプセルマーカーが1つもない → 全文をtransferに入れる（フォールバック） */
+    result.transfer = text;
+    return result;
+  }
+
+  /* 位置順にソート */
+  positions.sort(function(a, b) { return a.pos - b.pos; });
+
+  /* 各カプセルのブロックを抽出 */
+  for (var i = 0; i < positions.length; i++) {
+    var current = positions[i];
+    var blockStart = current.pos;
+    /* 次の既知カプセルの開始位置、または文末 */
+    var blockEnd = (i + 1 < positions.length) ? positions[i + 1].pos : text.length;
+    var blockText = text.substring(blockStart, blockEnd).replace(/\s+$/, '');
+
+    /* 同じキーに複数ブロックがある場合: STEP優先 → 後のものを優先 */
+    if (result[current.key] === '') {
+      result[current.key] = blockText;
+    } else {
+      var existingHasStep = result[current.key].indexOf(STEP_KEYWORD) !== -1;
+      var newHasStep = blockText.indexOf(STEP_KEYWORD) !== -1;
+      if (newHasStep || !existingHasStep) {
+        result[current.key] = blockText;
+      }
+    }
+  }
+
+  return result;
+}
+
+/* 後方互換ラッパー: 転送用カプセルを抽出する */
+function extractCapsule(text) {
+  if (!text || text.trim() === '') {
+    return '';
+  }
+  var capsules = extractAllCapsules(text);
+  return capsules.transfer;
+}
+
+/* === 結合ロジック === */
+function buildOutput(targetAI) {
+  /* 状況整理フェーズ → テンプレのみ（カプセル・ユーザー意見不要） */
+  if (currentPhase === 'situation') {
+    return PHASE_TEMPLATES.situation;
+  }
+
+  var parts = [];
+
+  /* 1. フェーズ定型文 + APPEND_TEXT結合 */
+  var phaseText = PHASE_TEMPLATES[currentPhase];
+  if (typeof PWA_CONFIG !== 'undefined' && PWA_CONFIG.APPEND_TEXT) {
+    var appendMap = { brushup: 'BRUSHUP', dispute: 'DISPUTE', final: 'FINAL' };
+    var appendKey = appendMap[currentPhase];
+    if (appendKey && PWA_CONFIG.APPEND_TEXT[appendKey]) {
+      phaseText += PWA_CONFIG.APPEND_TEXT[appendKey];
+    }
+  }
+  parts.push(phaseText);
+
+  /* 2. ユーザー意見（空欄でもヘッダーは出力） */
+  var opinionText = userOpinion.value;
+  parts.push('##俺（ユーザー）：\n' + opinionText);
+
+  /* 3. カプセル（フェーズ依存で種別変更） */
+  var capsuleType = PHASES[currentPhase].capsuleType;
+
+  for (var i = 0; i < AI_NAMES.length; i++) {
+    var name = AI_NAMES[i];
+    if (name === targetAI) {
+      continue;
+    }
+    var capsules = extractAllCapsules(inputs[name].value);
+
+    var extracted = '';
+    if (capsuleType === 'transfer') {
+      extracted = capsules.transfer;
+    } else if (capsuleType === 'scoring') {
+      extracted = capsules.scoring || capsules.transfer;
+    }
+    /* 俺用カプセルは転送出力に絶対含めない */
+
+    if (extracted !== '') {
+      parts.push('##' + name + '：\n' + extracted);
+    }
+  }
+
+  return parts.join('\n\n');
+}
+
+/* === 全出力を更新 === */
+function updateAll() {
+  for (var i = 0; i < AI_NAMES.length; i++) {
+    var name = AI_NAMES[i];
+    outputs[name].value = buildOutput(name);
+
+    /* 入力文字数カウント更新 */
+    var len = inputs[name].value.length;
+    counts[name].textContent = len + '文字';
+
+    /* 俺用まとめ更新 */
+    var capsules = extractAllCapsules(inputs[name].value);
+    oreyos[name].value = capsules.oreyo;
+  }
+
+  /* ユーザー意見文字数カウント更新 */
+  countUserOpinion.textContent = userOpinion.value.length + '文字';
+}
+
+/* === 初期プロンプト設定 === */
+function setInitialPrompts() {
+  if (typeof PWA_CONFIG === 'undefined') return;
+  var cfg = PWA_CONFIG;
+  if (!cfg.PROMPT_HEADER || !cfg.ROLES || !cfg.PROMPT_FOOTER) return;
+  for (var i = 0; i < AI_NAMES.length; i++) {
+    var name = AI_NAMES[i];
+    var role = cfg.ROLES[name] || '';
+    outputs[name].value = cfg.PROMPT_HEADER + role + cfg.PROMPT_FOOTER;
+  }
+}
+
+/* === フェーズ切替 === */
+function setPhase(phase) {
+  currentPhase = phase;
+
+  /* ボタンのactive状態を更新 */
+  var buttons = document.querySelectorAll('.btn-phase');
+  buttons.forEach(function(btn) {
+    if (btn.getAttribute('data-phase') === phase) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+
+  /* 出力を再構築 */
+  updateAll();
+}
+
+/* === トースト通知 === */
+function showToast(message, duration) {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  toast.textContent = message;
+  toast.classList.add('show');
+  toastTimer = setTimeout(function() {
+    toast.classList.remove('show');
+    toastTimer = null;
+  }, duration);
+}
+
+/* === コピー機能（3段フォールバック） === */
+async function copyText(targetId) {
+  var textarea = document.getElementById(targetId);
+  var text = textarea.value;
+
+  if (!text) {
+    showToast('コピーするテキストがありません', 2000);
+    return;
+  }
+
+  /* 第1段: Clipboard API */
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('コピーしました！', 2000);
+    return;
+  } catch (e) {
+    /* Clipboard API失敗 → 第2段へ */
+  }
+
+  /* 第2段: execCommand('copy') */
+  try {
+    var tempTextarea = document.createElement('textarea');
+    tempTextarea.value = text;
+    tempTextarea.style.position = 'fixed';
+    tempTextarea.style.left = '-9999px';
+    tempTextarea.style.top = '-9999px';
+    document.body.appendChild(tempTextarea);
+    tempTextarea.select();
+    var success = document.execCommand('copy');
+    document.body.removeChild(tempTextarea);
+    if (success) {
+      showToast('コピーしました！', 2000);
+      return;
+    }
+  } catch (e) {
+    /* execCommand失敗 → 第3段へ */
+  }
+
+  /* 第3段: テキスト選択状態にして手動誘導 */
+  textarea.select();
+  showToast('コピーに失敗しました。Ctrl+C（Mac: ⌘+C）/ スマホは長押し→コピーしてください', 3000);
+}
+
+/* === イベントリスナー設定 === */
+
+/* 入力エリア: input + paste イベントで即時変換 */
+for (var i = 0; i < AI_NAMES.length; i++) {
+  (function(name) {
+    inputs[name].addEventListener('input', updateAll);
+    inputs[name].addEventListener('paste', function() {
+      /* pasteイベントはペースト前に発火するため、次のイベントループで更新 */
+      setTimeout(updateAll, 0);
+    });
+  })(AI_NAMES[i]);
+}
+
+/* クリアボタン */
+document.querySelectorAll('.btn-clear').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var targetId = this.getAttribute('data-target');
+    document.getElementById(targetId).value = '';
+    updateAll();
+  });
+});
+
+/* ユーザー意見: input + paste イベントで即時更新 */
+userOpinion.addEventListener('input', updateAll);
+userOpinion.addEventListener('paste', function() {
+  setTimeout(updateAll, 0);
+});
+
+/* フェーズ選択ボタン */
+document.querySelectorAll('.btn-phase').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var phase = this.getAttribute('data-phase');
+    setPhase(phase);
+  });
+});
+
+/* 状況整理テンプレ即コピー（copyTextの3段フォールバックを流用） */
+document.getElementById('btnSituationCopy').addEventListener('click', async function() {
+  var text = PHASE_TEMPLATES.situation;
+
+  /* 第1段: Clipboard API */
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('【状況整理】テンプレをコピーしました！', 2000);
+    return;
+  } catch (e) {
+    /* Clipboard API失敗 → 第2段へ */
+  }
+
+  /* 第2段: execCommand('copy') */
+  try {
+    var tempTextarea = document.createElement('textarea');
+    tempTextarea.value = text;
+    tempTextarea.style.position = 'fixed';
+    tempTextarea.style.left = '-9999px';
+    tempTextarea.style.top = '-9999px';
+    document.body.appendChild(tempTextarea);
+    tempTextarea.select();
+    var success = document.execCommand('copy');
+    document.body.removeChild(tempTextarea);
+    if (success) {
+      showToast('【状況整理】テンプレをコピーしました！', 2000);
+      return;
+    }
+  } catch (e) {
+    /* execCommand失敗 → 第3段へ */
+  }
+
+  /* 第3段: 手動コピー誘導 */
+  showToast('コピーに失敗しました。テンプレートを手動でコピーしてください', 3000);
+});
+
+/* コピーボタン */
+document.querySelectorAll('.btn-copy').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var targetId = this.getAttribute('data-target');
+    copyText(targetId);
+  });
+});
+
+/* オールリセット */
+document.getElementById('btnAllReset').addEventListener('click', function() {
+  if (confirm('すべての入力と出力をリセットしますか？')) {
+    for (var i = 0; i < AI_NAMES.length; i++) {
+      inputs[AI_NAMES[i]].value = '';
+      outputs[AI_NAMES[i]].value = '';
+      counts[AI_NAMES[i]].textContent = '0文字';
+      oreyos[AI_NAMES[i]].value = '';
+    }
+    /* ユーザー意見リセット */
+    userOpinion.value = '';
+    countUserOpinion.textContent = '0文字';
+    /* フェーズをデフォルトに戻す */
+    setPhase('brushup');
+    /* 初期プロンプトを再設定 */
+    setInitialPrompts();
+  }
+});
+
+/* === 初期化 === */
+setInitialPrompts();
+</script>
+</body>
+</html>
